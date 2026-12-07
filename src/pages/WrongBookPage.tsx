@@ -30,6 +30,10 @@ export default function WrongBookPage() {
   const [selected, setSelected] = useState<string[]>([])
   const [submitted, setSubmitted] = useState(false)
   const [stats, setStats] = useState({ done: 0, right: 0, wrong: 0 })
+  // Excel 导出：下载链接 + 状态反馈
+  const [exportUrl, setExportUrl] = useState<string>('')
+  const [exportName, setExportName] = useState<string>('')
+  const [exportMsg, setExportMsg] = useState<string>('')
 
   const wrongs = useLiveQuery(() => listWrongsByBank(bankId), [bankId])
   const questions = useLiveQuery(
@@ -80,52 +84,79 @@ export default function WrongBookPage() {
   }
 
   // ---------- 导出 Excel ----------
+  // 用 XLSX.write(type:'array') 生成 ArrayBuffer + Blob 下载，兼容手机浏览器；
+  // 不依赖 XLSX.writeFile（在 iOS/微信/QQ 内置浏览器常静默失败）。
   const onExport = () => {
-    if (!items.length) return
-    const rows = items.map((it, i) => {
-      const o = it.q.options
-      return {
-        序号: i + 1,
-        题型: QTYPE_LABEL[it.q.type],
-        题干: it.q.stem,
-        选项A: o.A || '',
-        选项B: o.B || '',
-        选项C: o.C || '',
-        选项D: o.D || '',
-        选项E: o.E || '',
-        你的答案: it.wrong.lastChoice
-          ? it.wrong.lastChoice.split(',').filter(Boolean).join('、')
-          : '未答',
-        正确答案: it.q.answer.join('、'),
-        错误次数: it.wrong.wrongCount,
-        最近错误: new Date(it.wrong.lastWrongAt).toLocaleString('zh-CN'),
-        解析: it.q.explanation || ''
-      }
-    })
-    const ws = XLSX.utils.json_to_sheet(rows)
-    ws['!cols'] = [
-      { wch: 6 },
-      { wch: 8 },
-      { wch: 50 },
-      { wch: 22 },
-      { wch: 22 },
-      { wch: 22 },
-      { wch: 22 },
-      { wch: 12 },
-      { wch: 14 },
-      { wch: 14 },
-      { wch: 10 },
-      { wch: 20 },
-      { wch: 50 }
-    ]
-    const wb = XLSX.utils.book_new()
-    XLSX.utils.book_append_sheet(wb, ws, '错题本')
-    const d = new Date()
-    const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(
-      d.getDate()
-    ).padStart(2, '0')}`
-    const name = (bank?.name || bankId.slice(0, 6)).replace(/[\\/:*?"<>|]/g, '_')
-    XLSX.writeFile(wb, `错题本_${name}_${stamp}.xlsx`)
+    setExportMsg('')
+    if (!items.length) {
+      setExportMsg('当前没有错题可导出')
+      return
+    }
+    try {
+      const rows = items.map((it, i) => {
+        const o = it.q.options
+        return {
+          序号: i + 1,
+          题型: QTYPE_LABEL[it.q.type],
+          题干: it.q.stem,
+          选项A: o.A || '',
+          选项B: o.B || '',
+          选项C: o.C || '',
+          选项D: o.D || '',
+          选项E: o.E || '',
+          你的答案: it.wrong.lastChoice
+            ? it.wrong.lastChoice.split(',').filter(Boolean).join('、')
+            : '未答',
+          正确答案: it.q.answer.join('、'),
+          错误次数: it.wrong.wrongCount,
+          最近错误: new Date(it.wrong.lastWrongAt).toLocaleString('zh-CN'),
+          解析: it.q.explanation || ''
+        }
+      })
+      const ws = XLSX.utils.json_to_sheet(rows)
+      ws['!cols'] = [
+        { wch: 6 },
+        { wch: 8 },
+        { wch: 50 },
+        { wch: 22 },
+        { wch: 22 },
+        { wch: 22 },
+        { wch: 22 },
+        { wch: 12 },
+        { wch: 14 },
+        { wch: 14 },
+        { wch: 10 },
+        { wch: 20 },
+        { wch: 50 }
+      ]
+      const wb = XLSX.utils.book_new()
+      XLSX.utils.book_append_sheet(wb, ws, '错题本')
+      const data = XLSX.write(wb, { bookType: 'xlsx', type: 'array' }) as ArrayBuffer
+      const blob = new Blob([data], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      })
+      // 旧链接释放
+      if (exportUrl) URL.revokeObjectURL(exportUrl)
+      const url = URL.createObjectURL(blob)
+      const d = new Date()
+      const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(
+        d.getDate()
+      ).padStart(2, '0')}`
+      const name = (bank?.name || bankId.slice(0, 6)).replace(/[\\/:*?"<>|]/g, '_')
+      const fileName = `错题本_${name}_${stamp}.xlsx`
+      setExportUrl(url)
+      setExportName(fileName)
+      // 主动触发下载
+      const a = document.createElement('a')
+      a.href = url
+      a.download = fileName
+      document.body.appendChild(a)
+      a.click()
+      document.body.removeChild(a)
+      setExportMsg(`已生成 ${items.length} 条错题的 Excel`)
+    } catch (e) {
+      setExportMsg('导出失败：' + (e as Error).message)
+    }
   }
 
   // ---------- 遮盖练习 ----------
@@ -340,6 +371,23 @@ export default function WrongBookPage() {
               ⬇ Excel
             </button>
           </div>
+          {exportMsg && (
+            <div className="mx-4 mt-2 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-500">
+              {exportMsg}
+              {exportUrl && (
+                <>
+                  {' · '}
+                  <a
+                    href={exportUrl}
+                    download={exportName}
+                    className="font-medium text-brand underline underline-offset-2"
+                  >
+                    若未自动下载，点这里手动保存
+                  </a>
+                </>
+              )}
+            </div>
+          )}
 
           <div className="flex-1 overflow-y-auto p-4">
             {current && (
