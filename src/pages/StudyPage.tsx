@@ -69,6 +69,15 @@ export default function StudyPage() {
     [questions, progress]
   )
 
+  // 「背完一轮」提示 3 秒后自动消失
+  // 注意：这个 Hook 必须放在下方 `if (questions.length === 0) return` 之前，
+  // 否则首屏空数据跳过它、有数据后多出一个 Hook，会触发白屏
+  useEffect(() => {
+    if (!roundDone) return
+    const t = setTimeout(() => setRoundDone(false), 3000)
+    return () => clearTimeout(t)
+  }, [roundDone])
+
   if (questions.length === 0) {
     return (
       <div className="safe-top flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
@@ -100,13 +109,6 @@ export default function StudyPage() {
     const qq = questions[target]
     if (qq) localStorage.setItem(studyPosKey(bankId), qq.id)
   }
-
-  // 「背完一轮」提示 3 秒后自动消失
-  useEffect(() => {
-    if (!roundDone) return
-    const t = setTimeout(() => setRoundDone(false), 3000)
-    return () => clearTimeout(t)
-  }, [roundDone])
 
   const markKnow = async () => {
     await markProgress(q.id, bankId, true, 'know')
