@@ -20,6 +20,8 @@ export default function StudyPage() {
   // 直接显示答案：第一遍通读背诵用（答案绿色高亮 + 解析同屏）；关闭则回到「点按翻面」自测模式
   const [showAnswer, setShowAnswer] = useState(true)
   const [selected, setSelected] = useState<string[]>([])
+  // 背完一轮回到第 1 题时给个提示
+  const [roundDone, setRoundDone] = useState(false)
 
   useEffect(() => {
     let alive = true
@@ -33,7 +35,17 @@ export default function StudyPage() {
       const savedId = localStorage.getItem(studyPosKey(bankId))
       if (savedId) {
         const i = qs.findIndex((x) => x.id === savedId)
-        if (i >= 0) setIdx(i)
+        if (i >= 0) {
+          // 上次停在最后一题、且所有题都已覆盖 = 上一轮已背完，
+          // 应从第 1 题重新开始，而不是永远卡在最后一题回不去
+          const allCovered = qs.every((x) => pm.get(x.id)?.covered)
+          if (i === qs.length - 1 && allCovered) {
+            setIdx(0)
+            if (qs[0]) localStorage.setItem(studyPosKey(bankId), qs[0].id)
+          } else {
+            setIdx(i)
+          }
+        }
       }
     })()
     return () => {
@@ -79,12 +91,22 @@ export default function StudyPage() {
   }
 
   // 跳转到指定题并记住位置，下次进入接着背
+  // 越过最后一题 = 背完一轮：回到第 1 题重新开始，避免卡死在最后一题
   const go = (i: number) => {
-    const target = Math.max(0, Math.min(i, questions.length - 1))
+    if (questions.length === 0) return
+    const target = i >= questions.length ? 0 : Math.max(0, Math.min(i, questions.length - 1))
+    if (i >= questions.length) setRoundDone(true)
     setIdx(target)
     const qq = questions[target]
     if (qq) localStorage.setItem(studyPosKey(bankId), qq.id)
   }
+
+  // 「背完一轮」提示 3 秒后自动消失
+  useEffect(() => {
+    if (!roundDone) return
+    const t = setTimeout(() => setRoundDone(false), 3000)
+    return () => clearTimeout(t)
+  }, [roundDone])
 
   const markKnow = async () => {
     await markProgress(q.id, bankId, true, 'know')
@@ -111,6 +133,13 @@ export default function StudyPage() {
           第 {idx + 1} / {questions.length} 题
         </span>
         <button
+          onClick={() => go(0)}
+          disabled={idx === 0}
+          className="rounded-full border border-slate-200 px-2 py-1 text-xs text-slate-500 disabled:opacity-40"
+        >
+          ⟲ 从头
+        </button>
+        <button
           onClick={() => setShowAnswer((v) => !v)}
           className={`ml-auto rounded-full px-3 py-1 text-xs font-medium ${
             showAnswer
@@ -121,6 +150,11 @@ export default function StudyPage() {
           {showAnswer ? '👁 直接显示答案：开' : '🙈 直接显示答案：关'}
         </button>
       </div>
+      {roundDone && (
+        <div className="mx-4 mt-2 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-700">
+          🎉 已背完一轮，自动回到第 1 题，可以重新再背一遍
+        </div>
+      )}
       <div className="px-4 pt-2">
         <ProgressBar value={coveredCount} total={questions.length} label="已覆盖" />
       </div>
