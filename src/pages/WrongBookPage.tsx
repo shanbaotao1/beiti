@@ -26,6 +26,8 @@ export default function WrongBookPage() {
   const [idx, setIdx] = useState(0)
   // 浏览模式是否直接显示答案（默认开，保持原习惯；可关掉自己先回忆）
   const [viewReveal, setViewReveal] = useState(true)
+  // 「显示答案/对答案」只对当前这一题临时生效，切题自动复位，不污染全局开关
+  const [singleRevealed, setSingleRevealed] = useState(false)
   // 练习用：开始时对列表拍快照，避免练习中 recordWrong/毕业导致列表变动打断流程
   const [practiceItems, setPracticeItems] = useState<WrongItem[]>([])
   const [pIdx, setPIdx] = useState(0)
@@ -71,6 +73,12 @@ export default function WrongBookPage() {
 
   const safeIdx = Math.min(Math.max(idx, 0), Math.max(items.length - 1, 0))
   const current = items[safeIdx]
+
+  // 切到任意另一题（下一题/下拉跳题/移出错题本后自动换位）时复位「本题临时显示」
+  // 只认题目 id 变化：对当前题点「显示答案」不改 id，不会误触发
+  useEffect(() => {
+    setSingleRevealed(false)
+  }, [current?.q.id])
 
   const go = (i: number) => {
     const target = Math.max(0, Math.min(i, items.length - 1))
@@ -329,7 +337,10 @@ export default function WrongBookPage() {
         </button>
         <h1 className="text-base font-semibold text-slate-800">错题本</h1>
         <button
-          onClick={() => setViewReveal((v) => !v)}
+          onClick={() => {
+            setViewReveal((v) => !v)
+            setSingleRevealed(false)
+          }}
           className={`ml-auto rounded-full px-3 py-1 text-xs font-medium ${
             viewReveal ? 'bg-brand/10 text-brand' : 'bg-slate-200 text-slate-500'
           }`}
@@ -413,20 +424,20 @@ export default function WrongBookPage() {
                 <QuestionCard
                   question={current.q}
                   selected={[]}
-                  revealed={viewReveal}
+                  revealed={viewReveal || singleRevealed}
                   onToggle={() => {}}
                   userAnswer={
-                    viewReveal && current.wrong.lastChoice
+                    (viewReveal || singleRevealed) && current.wrong.lastChoice
                       ? current.wrong.lastChoice.split(',').filter(Boolean)
                       : undefined
                   }
                 />
                 {!viewReveal && (
                   <button
-                    onClick={() => setViewReveal(true)}
+                    onClick={() => setSingleRevealed((v) => !v)}
                     className="mt-4 w-full rounded-xl border border-brand py-3 font-medium text-brand"
                   >
-                    显示答案 / 对答案
+                    {singleRevealed ? '🙈 隐藏答案' : '显示答案 / 对答案'}
                   </button>
                 )}
                 <button
