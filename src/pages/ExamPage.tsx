@@ -106,6 +106,15 @@ export default function ExamPage() {
     }
   }
 
+  // 回看上一题：先存当前选择，再回到上一题并还原其已选答案
+  // 注意交卷前 revealed 恒为 false，回看只还原"我选了什么"，不泄露对错
+  const goPrev = () => {
+    if (idx === 0) return
+    saveCurrent()
+    setIdx(idx - 1)
+    setSelected(answersRef.current[examQs[idx - 1].id] ?? [])
+  }
+
   const finish = async () => {
     saveCurrent()
     const items: ExamItem[] = []
@@ -206,7 +215,10 @@ export default function ExamPage() {
   if (phase === 'doing' && examQs[idx]) {
     const q = examQs[idx]
     const answered = selected.length > 0
-    const answeredCount = Object.keys(answers).length + (answered ? 1 : 0)
+    // 用 Set 去重统计已作答题数（当前题可能既在 answers 里又算在 selected 里，避免重复计数）
+    const answeredIds = new Set(Object.keys(answers))
+    if (selected.length > 0) answeredIds.add(q.id)
+    const answeredCount = answeredIds.size
     return (
       <div className="safe-top flex h-full flex-col bg-slate-100">
         <div className="flex items-center gap-2 px-4 pt-3">
@@ -228,16 +240,26 @@ export default function ExamPage() {
         </div>
         <div className="flex-1 overflow-y-auto p-4">
           <QuestionCard question={q} selected={selected} revealed={false} onToggle={toggle} />
-          <button
-            onClick={goNext}
-            disabled={!answered}
-            className="mt-4 w-full rounded-xl bg-brand py-3 font-semibold text-white disabled:opacity-40"
-          >
-            {idx === examQs.length - 1 ? '提交试卷' : '下一题'}
-          </button>
+          <div className="mt-4 flex gap-3">
+            <button
+              onClick={goPrev}
+              disabled={idx === 0}
+              className="flex-1 rounded-xl border border-slate-200 py-3 font-medium text-slate-600 disabled:opacity-40"
+            >
+              ‹ 上一题
+            </button>
+            <button
+              onClick={goNext}
+              disabled={!answered}
+              className="flex-[2] rounded-xl bg-brand py-3 font-semibold text-white disabled:opacity-40"
+            >
+              {idx === examQs.length - 1 ? '提交试卷' : '下一题 ›'}
+            </button>
+          </div>
           {!answered && (
             <p className="mt-2 text-center text-xs text-slate-400">请选择答案后再继续</p>
           )}
+          <p className="mt-3 text-center text-xs text-slate-300">交卷前不显示对错，交卷后可查看全部解析</p>
         </div>
       </div>
     )

@@ -24,6 +24,8 @@ export default function WrongBookPage() {
 
   const [mode, setMode] = useState<Mode>('view')
   const [idx, setIdx] = useState(0)
+  // 浏览模式是否直接显示答案（默认开，保持原习惯；可关掉自己先回忆）
+  const [viewReveal, setViewReveal] = useState(true)
   // 练习用：开始时对列表拍快照，避免练习中 recordWrong/毕业导致列表变动打断流程
   const [practiceItems, setPracticeItems] = useState<WrongItem[]>([])
   const [pIdx, setPIdx] = useState(0)
@@ -326,7 +328,15 @@ export default function WrongBookPage() {
           ‹ 返回
         </button>
         <h1 className="text-base font-semibold text-slate-800">错题本</h1>
-        <span className="ml-auto text-sm text-slate-500">
+        <button
+          onClick={() => setViewReveal((v) => !v)}
+          className={`ml-auto rounded-full px-3 py-1 text-xs font-medium ${
+            viewReveal ? 'bg-brand/10 text-brand' : 'bg-slate-200 text-slate-500'
+          }`}
+        >
+          {viewReveal ? '👁 显示答案：开' : '🙈 显示答案：关'}
+        </button>
+        <span className="text-sm text-slate-500">
           第 <b className="text-brand">{safeIdx + 1}</b> / {items.length} 题
         </span>
       </div>
@@ -402,19 +412,23 @@ export default function WrongBookPage() {
                 </div>
                 <QuestionCard
                   question={current.q}
-                  selected={
-                    current.wrong.lastChoice
-                      ? current.wrong.lastChoice.split(',').filter(Boolean)
-                      : []
-                  }
-                  revealed
+                  selected={[]}
+                  revealed={viewReveal}
                   onToggle={() => {}}
                   userAnswer={
-                    current.wrong.lastChoice
+                    viewReveal && current.wrong.lastChoice
                       ? current.wrong.lastChoice.split(',').filter(Boolean)
-                      : []
+                      : undefined
                   }
                 />
+                {!viewReveal && (
+                  <button
+                    onClick={() => setViewReveal(true)}
+                    className="mt-4 w-full rounded-xl border border-brand py-3 font-medium text-brand"
+                  >
+                    显示答案 / 对答案
+                  </button>
+                )}
                 <button
                   onClick={() => onGraduate(current.q.id)}
                   className="mt-4 w-full rounded-xl border border-emerald-500 py-3 font-semibold text-emerald-700"
