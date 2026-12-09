@@ -74,6 +74,9 @@ export default function ExamPage() {
       picked.push(...shuffle(byType[t]).slice(0, EXAM_QUOTA[t].count))
     })
     setExamQs(shuffle(picked))
+    // 清空上次考试残留的答案缓存，避免二次组卷时旧答案串到新试卷，
+    // 影响判分和「答错进错题本」的准确性
+    answersRef.current = {}
     setAnswers({})
     setIdx(0)
     setSelected([])
@@ -127,7 +130,14 @@ export default function ExamPage() {
       score += scoreGot
       if (ok) correctCount += 1
       // 仅「答了且答错」入错题本；未答题（choice 为空）只计 0 分，不进错题库
-      else if (choice.length > 0) await recordWrong(q.id, bankId, choice.join(','))
+      // 单条写入失败不能中断整卷，否则后面的错题都记不上、成绩也出不来
+      else if (choice.length > 0) {
+        try {
+          await recordWrong(q.id, bankId, choice.join(','))
+        } catch (e) {
+          console.error('写入错题本失败', q.id, e)
+        }
+      }
       items.push({ questionId: q.id, choice, correct: ok, scoreGot })
     }
     const exam: Exam = {
@@ -269,6 +279,9 @@ export default function ExamPage() {
   if (phase === 'result' && result) {
     const total = result.totalQuestions
     const wrongItems = result.items.filter((i) => !i.correct)
+    // 仅「作答且答错」入了错题本；未答题按 0 分但不计入
+    const addedToWrong = wrongItems.filter((i) => i.choice.length > 0).length
+    const unanswered = wrongItems.length - addedToWrong
     const reviewItems = showAll ? result.items : wrongItems
     const qMap = new Map(examQs.map((q) => [q.id, q]))
     const pass = result.score >= 60
@@ -283,6 +296,14 @@ export default function ExamPage() {
           <div className="mt-1 text-sm text-slate-500">
             {pass ? '✓ 及格' : '✗ 不及格'} · 正确 {result.correctCount}/{total} · 用时{' '}
             {Math.floor(result.durationSec / 60)}分{result.durationSec % 60}秒
+          </div>
+          <div className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700">
+            ✓ 本次答错的 <b>{addedToWrong}</b> 题已自动加入错题本
+            {unanswered > 0 && (
+              <span className="mt-1 block text-slate-500">
+                另有 {unanswered} 题未作答，按 0 分计入但未加入错题本
+              </span>
+            )}
           </div>
         </div>
 
